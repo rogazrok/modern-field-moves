@@ -9,18 +9,16 @@ Emerald, Ruby and Sapphire in gen1recomp.
 By default, you still need the appropriate HM and badge. The original field
 animations, sounds, terrain requirements and story progression are preserved.
 
-## New in v1.3.0
+## New in v1.3.1
 
-- Emerald, Ruby and Sapphire support, including Dive and surfacing.
-- Fly directly from the PokéNav map in Hoenn while retaining normal map browsing
-  and zoom.
-- Fly directly from the Pokégear Map Card in Gold, Silver and Crystal, without
-  a duplicate MAP entry in START.
-- Pokégear tab browsing with explicit A-to-enter and B-to-return controls,
-  including a four-direction FREE map cursor.
-- Correct music restoration when leaving a silent Pokégear radio frequency.
-- Confirmed PokéNav flights close START automatically, with no extra B press.
-- AUTO LIGHT illuminates ordinary caves without solving the Regi puzzles.
+- Fixed a crash in Gold, Silver and Crystal when using Cut, Surf, Strength,
+  Flash/LIGHT, Whirlpool or Waterfall on gen1recomp 0.4.6 and newer.
+- Fixed broken text when a field move is refused in the Gold, Silver and
+  Crystal Pokémon menu because a badge is missing.
+- In Gen 1 and 2, KNOWN MOVE now shows the Pokémon you picked in the Pokémon
+  menu, as long as it knows the move.
+- Improved AUTO LIGHT performance in dark areas of FireRed, LeafGreen,
+  Emerald, Ruby and Sapphire where Flash cannot be used yet.
 
 ## Supported field moves
 
