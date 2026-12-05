@@ -11,13 +11,19 @@ return function(mod)
       -- without HALL_OF_FAME it excludes most Kanto cities and routes.
       -- FREE hit-testing needs the entire displayed region. Fly permissions
       -- remain independently checked against native visited destinations.
+      -- Engine 0.4.6+ dropped landmarkIndex's fallback argument and raises
+      -- on a missing record; keep the pokecrystal indices as our fallback.
+      local function landmark(id, fallback)
+        local ok, index = pcall(map.landmarkIndex, map, id, fallback)
+        return ok and tonumber(index) or fallback
+      end
       local first, last
       if map:region() == "kanto" then
-        first=map:landmarkIndex("PALLET_TOWN",46)
-        last=map:landmarkIndex("ROUTE_28",93)
+        first=landmark("PALLET_TOWN",46)
+        last=landmark("ROUTE_28",93)
       else
-        first=map:landmarkIndex("NEW_BARK_TOWN",1)
-        last=map:landmarkIndex("SILVER_CAVE",45)
+        first=landmark("NEW_BARK_TOWN",1)
+        last=landmark("SILVER_CAVE",45)
       end
       for _, loc in pairs((map.landmarks or {}).landmarks or {}) do
         if loc.index and loc.index >= first and loc.index <= last then entries[#entries+1] = loc end
@@ -29,7 +35,9 @@ return function(mod)
       if type(loc.x)=="number" and type(loc.y)=="number" then valid[#valid+1]=loc end
     end
     if #valid==0 then return end
-    local initial = generation==1 and map.locs[map.sel] or map:mapLandmark()
+    -- Gen 1's TownMap has no mapLandmark; never fall through to it.
+    local initial
+    if generation==1 then initial=map.locs[map.sel] else initial=map:mapLandmark() end
     if not initial or not initial.x or not initial.y then initial=valid[1] end
     local step = generation==1 and 1 or 4
     local cursor = { x=initial.x, y=initial.y, name="" }

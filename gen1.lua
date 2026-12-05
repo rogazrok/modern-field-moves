@@ -56,13 +56,18 @@ return function(mod, policy, townMap, installLighting, scope)
       return function(ow, ...)
         local activeGame = game or mod.game
         if not activeGame then return original(ow, ...) end
-        local replacements = { [info.key] = policy.message(activeGame, info.move) }
         if info.move == "STRENGTH" then
-          replacements._CanMoveBouldersText = policy.boulders(activeGame)
-          local _, onClose = ...
-          return policy.withTexts(activeGame, replacements, original, ow,
-            policy.user(activeGame.save.party, "STRENGTH"), onClose)
+          -- Keep the Pokémon picked in the party menu when it knows Strength.
+          local chosen, onClose = ...
+          if not policy.common.knows(chosen, "STRENGTH") then
+            chosen = policy.user(activeGame.save.party, "STRENGTH")
+          end
+          return policy.withTexts(activeGame, {
+            [info.key] = policy.message(activeGame, info.move, chosen),
+            _CanMoveBouldersText = policy.boulders(activeGame, chosen),
+          }, original, ow, chosen, onClose)
         end
+        local replacements = { [info.key] = policy.message(activeGame, info.move) }
         return policy.withTexts(activeGame, replacements, original, ow, ...)
       end
     end)

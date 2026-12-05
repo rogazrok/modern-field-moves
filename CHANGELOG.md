@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.3.1
+
+- Fixed a crash in Gold, Silver and Crystal when using Cut, Surf, Strength,
+  Flash/LIGHT, Whirlpool or Waterfall on gen1recomp 0.4.6 and newer.
+- Fixed the badge-required message appearing as an internal text label when
+  a field move was blocked from the Gen 2 Pokémon menu.
+- Kept FREE map cursor limits working in Gen 2 with the newer landmark data.
+- Forwarded the newer engine's extra field and Quest Log arguments in
+  FireRed, LeafGreen, Emerald, Ruby and Sapphire.
+- KNOWN MOVE now names the Pokémon picked in the Gen 1/2 Pokémon menu for
+  Strength and other field moves, instead of the first party member that
+  knows the move.
+- AUTO LIGHT in FireRed, LeafGreen, Emerald, Ruby and Sapphire no longer
+  rechecks Flash every frame in dark areas where it cannot be used.
+
 ## 1.3.0
 
 - Added Emerald, Ruby and Sapphire support, including Dive and surfacing.

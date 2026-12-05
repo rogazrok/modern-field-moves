@@ -1,4 +1,4 @@
-# Modern Field Moves v1.3.0
+# Modern Field Moves v1.3.1
 
 **Modern HM mechanics with the classic Pokémon feel.**
 

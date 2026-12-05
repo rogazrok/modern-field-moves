@@ -33,11 +33,10 @@ return function(mod, policy)
 
   -- Game3 modules can survive a mod reload. Retire the previous generation
   -- before installing closures from this version.
-  local state = FieldMoves._modernFieldMovesGen3 or FieldMoves._modernFieldMovesGen3Test
+  local state = FieldMoves._modernFieldMovesGen3
   if state and state.teardown then state.teardown() end
   state = state or {}
   FieldMoves._modernFieldMovesGen3 = state
-  FieldMoves._modernFieldMovesGen3Test = nil
   -- Legacy modules without teardown require a soft restart. Do not stack
   -- new wrappers over unowned closures retained by an older module table.
   assert(not state.directInstalled and not state.mapInputInstalled,
@@ -45,7 +44,6 @@ return function(mod, policy)
   local previousGuideText = RomText.overrides[SELECT_GUIDE_TEXT]
   local guideText = TextIR.fromAscii("SEL GUIDE")
   state.prompts = setmetatable({}, { __mode = "k" })
-  state.hookOwners = nil -- Retire the legacy hook cache; teardown owns hooks now.
   state.activeTownMap = nil
   state.flyPromptContext = nil
   state.policy = policy
@@ -150,11 +148,12 @@ return function(mod, policy)
   -- Restore its exact previous function even if a resolver raises an error.
   local function resolveWithActor(original, ctx, move, mon, slot)
     local previous = FieldMoves.partyMoveUser
-    local resolver = function(party, requested)
+    -- Forward every argument: engine 0.4.x passes the field context third.
+    local resolver = function(party, requested, ...)
       if FieldMoves.normalizeMoveId(requested) == FieldMoves.MOVES[move] then
         return mon, slot
       end
-      return previous(party, requested)
+      return previous(party, requested, ...)
     end
     return policy.common.withValue(FieldMoves, "partyMoveUser", resolver,
       original, nativeContext(ctx, move, mon))
@@ -528,12 +527,12 @@ return function(mod, policy)
       -- synchronous Quest Log event receives the anonymous presentation.
       local originalEvent = QuestLog.event
       if not presentsKnownMove("FLY", mon) then
-        QuestLog.event = function(recordSession, key, args)
+        QuestLog.event = function(recordSession, key, args, ...)
           if key == "UsedFly" and type(args) == "table" then
             args = copy(args)
             args[1] = "POKéMON"
           end
-          return originalEvent(recordSession, key, args)
+          return originalEvent(recordSession, key, args, ...)
         end
       end
       local result = policy.common.pack(pcall(nativeFlyTo, section, mon, ...))
@@ -698,13 +697,16 @@ return function(mod, policy)
     return out
   end)
 
-  local autoMap
+  -- A dark map where Flash is not available would otherwise rerun the whole
+  -- HM/badge/resolver check every frame. Retry about twice a second instead.
+  local AUTO_RETRY_FRAMES = 30
+  local autoMap, autoWait = nil, 0
   hookRemovers[#hookRemovers + 1] = mod.hooks:wrap("input.step", function(next, game, dt)
     if not generation.active then return next(game, dt) end
     local result = next(game, dt)
     local s = session()
     if not currentPolicy().autoLight() or not dark(s) then
-      autoMap = nil
+      autoMap, autoWait = nil, 0
       return result
     end
     if autoMap == s.map or game.phase ~= "field" or Field.locked then
@@ -714,7 +716,11 @@ return function(mod, policy)
     if (Stack.top and Stack.top()) or (VM and VM.isRunning and VM:isRunning()) then
       return result
     end
-    if useLight(s, true) then autoMap = s.map end
+    if autoWait > 0 then
+      autoWait = autoWait - 1
+      return result
+    end
+    if useLight(s, true) then autoMap = s.map else autoWait = AUTO_RETRY_FRAMES end
     return result
   end)
 

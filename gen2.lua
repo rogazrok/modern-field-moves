@@ -122,6 +122,22 @@ return function(mod, policy, townMap, installLighting, scope, edition)
       return originalQueued(world, ...)
     end
   end)
+  -- gen1recomp 0.4.6+ prints field-move text through ROM labels
+  -- (World:romLine), and an unknown label raises "not in the cache". Older
+  -- engines print the string itself. Our dynamic lines become private labels
+  -- in the text catalog on the new engine and stay literals on the old one.
+  local labelledText = type(FieldMoves.line) == "function"
+  local function fieldText(game, label, text)
+    local catalog = labelledText and game and game.data and game.data.text
+    if type(catalog) ~= "table" then return text end
+    catalog[label] = text
+    return label
+  end
+  local function showFieldText(world, text)
+    if labelledText then return world:showText(world:romLine(text)) end
+    return world:showText(text)
+  end
+
   scope.wrap(World, "useFieldMove", function(originalUse)
     return function(world, move, mon)
       -- The party menu trusts learned moves and bypasses the eligibility hook.
@@ -129,8 +145,9 @@ return function(mod, policy, townMap, installLighting, scope, edition)
       if items[move] and world.map and world.player and not world.battleActive
           and not world:busy() and not unlocked(world.game.save, move) then
         local text = not FieldMoves.hasBadge(world.game.save, FieldMoves.BADGE[move])
-          and FieldMoves.TEXT.BADGE_REQUIRED or "An HM is required\nto use this."
-        world:showText(text)
+          and FieldMoves.TEXT.BADGE_REQUIRED
+          or fieldText(world.game, "_mfmHmRequiredText", "An HM is required\nto use this.")
+        showFieldText(world, text)
         return { ok = false, text = text }
       end
       return originalUse(world, move, mon)
@@ -143,11 +160,17 @@ return function(mod, policy, townMap, installLighting, scope, edition)
       -- Preserve native effect parameters and delayed callbacks. These effects
       -- use mon only for the nickname buffer and Strength cry. Suppress identity
       -- in GENERIC/fallback while keeping the native resolver's real actor.
+      -- A party-menu result carries the Pokémon the player picked.
       local presented = shallowCopy(result)
-      presented.mon = policy.mode() == "known_move"
-        and policy.known(world.game.save.party, move) or nil
-      presented.text = policy.message(world.game, move)
-      if move == "STRENGTH" then presented.after = policy.boulders(world.game) end
+      presented.mon = policy.presenter(world.game.save.party, move, result.mon)
+      presented.text = fieldText(world.game, "_mfmFieldMoveText",
+        policy.message(world.game, move, result.mon))
+      -- Strength's second line is resolved frames later, so it keeps its
+      -- own label rather than sharing the first line's.
+      if move == "STRENGTH" then
+        presented.after = fieldText(world.game, "_mfmStrengthAfterText",
+          policy.boulders(world.game, result.mon))
+      end
       return originalRun(world, presented)
     end
   end)

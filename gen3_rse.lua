@@ -109,12 +109,12 @@ return function(api)
         if move == "SURF" or move == "WATERFALL" then return api.unlocked(session(), move) end
         return badge(ctx, move)
       end
-      Moves.partyMoveUser = function(party, move)
+      Moves.partyMoveUser = function(party, move, ...)
         if move == "SURF" then
           if api.unlocked(session(), move) then return api.actor(party, move) end
           return nil
         end
-        return user(party, move)
+        return user(party, move, ...)
       end
       local result = api.policy().common.pack(pcall(native, ...))
       Moves.hasBadge, Moves.partyMoveUser = badge, user

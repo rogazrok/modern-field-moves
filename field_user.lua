@@ -88,35 +88,43 @@ return function(mod)
   -- A mechanical actor is retained even when presentation is anonymous.
   policy.user = common.actor
 
-  function policy.name(game, move)
+  -- The Pokémon shown in KNOWN MOVE mode. A Pokémon the player picked in the
+  -- party menu wins when it knows the move; otherwise the first one that does.
+  function policy.presenter(party, move, chosen)
+    if policy.mode() ~= "known_move" then return nil end
+    if chosen and common.knows(chosen, move) then return chosen end
+    return policy.known(party, move)
+  end
+
+  function policy.name(game, move, chosen)
     local party = game and game.save and game.save.party
-    local mode = policy.mode()
-    local mon
-    if mode == "known_move" then mon = policy.known(party, move) end
+    local mon = policy.presenter(party, move, chosen)
     if not mon then return nil end
     local species = game.data and game.data.pokemon and game.data.pokemon[mon.species]
     return mon.nickname or mon.name or (species and species.name) or mon.species
   end
 
-  function policy.message(game, move)
-    local name = policy.name(game, move)
+  function policy.message(game, move, chosen)
+    local name = policy.name(game, move, chosen)
     if name then return name .. " used\n" .. move .. "!" end
     return move .. "\nwas used!"
   end
 
-  function policy.boulders(game)
-    local name = policy.name(game, "STRENGTH")
+  function policy.boulders(game, chosen)
+    local name = policy.name(game, "STRENGTH", chosen)
     return name and (name .. " can\nmove boulders.") or "Boulders may now\nbe moved!"
   end
 
   -- Gen 1 renders these ROM text keys inside its native field methods.
-  -- Give that synchronous call a temporary catalog, retaining the original
-  -- text terminator and restoring the catalog even if another mod throws.
+  -- Give that synchronous call a catalog overlay (lookups fall through to
+  -- the real catalog), keeping the original text terminator and restoring
+  -- the catalog even if another mod throws.
   -- Delayed callbacks already hold their strings (including Strength's tail).
   function policy.withTexts(game, replacements, fn, ...)
-    local catalog = common.copy(game.data.text)
+    local base = game.data.text
+    local catalog = setmetatable({}, { __index = base })
     for key, value in pairs(replacements) do
-      local old = catalog[key]
+      local old = base[key]
       local ending = type(old) == "string" and old:match("({[A-Z]+})%s*$")
       if ending ~= "{DONE}" and ending ~= "{PROMPT}" then ending = "" end
       catalog[key] = value .. ending
