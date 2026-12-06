@@ -1,6 +1,6 @@
 -- Gen 1/2 direct wrappers live on shared engine tables. Own every installed
 -- slot/subscription, retire old closures on re-init, and restore on reset.
-return function(mod, gameClass)
+return function(mod, gameClass, guard)
   local previous = gameClass._modernFieldMoves
   if previous then previous.teardown() end
   local scope = { active = true, slots = {}, removers = {} }
@@ -17,7 +17,8 @@ return function(mod, gameClass)
   end }, { __index = mod.hooks })
   function scope.wrap(owner, key, make)
     local native = owner[key]
-    local wrapped = make(native)
+    local wrapped = make(guard and guard.probe(native) or native)
+    if guard then wrapped = guard.slot(native, wrapped, tostring(key)) end
     local guarded = function(...)
       if not scope.active then return native(...) end
       return wrapped(...)
@@ -43,5 +44,6 @@ return function(mod, gameClass)
     end
   end)
   gameClass._modernFieldMoves = scope
+  if guard then guard.onTeardown(scope.teardown) end
   return proxy, scope
 end

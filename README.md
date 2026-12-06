@@ -1,4 +1,4 @@
-# Modern Field Moves v1.3.1
+# Modern Field Moves v1.3.2
 
 **Modern HM mechanics with the classic Pokémon feel.**
 
@@ -9,16 +9,15 @@ Emerald, Ruby and Sapphire in gen1recomp.
 By default, you still need the appropriate HM and badge. The original field
 animations, sounds, terrain requirements and story progression are preserved.
 
-## New in v1.3.1
+## New in v1.3.2
 
-- Fixed a crash in Gold, Silver and Crystal when using Cut, Surf, Strength,
-  Flash/LIGHT, Whirlpool or Waterfall on gen1recomp 0.4.6 and newer.
-- Fixed broken text when a field move is refused in the Gold, Silver and
-  Crystal Pokémon menu because a badge is missing.
-- In Gen 1 and 2, KNOWN MOVE now shows the Pokémon you picked in the Pokémon
-  menu, as long as it knows the move.
-- Improved AUTO LIGHT performance in dark areas of FireRed, LeafGreen,
-  Emerald, Ruby and Sapphire where Flash cannot be used yet.
+- If a future gen1recomp update breaks the mod in a way that would crash the
+  game, the mod now turns itself off instead. The game keeps its original
+  field moves, your save is not affected, and an in-game notice explains what
+  happened and where to report it. Press A to close it.
+- Problems are written to `guard.log` so you can attach it to a report. It is
+  in `mod_cache/surf_without_hm_red/` inside the game's data folder
+  (on Windows: `%APPDATA%\pokemon-love2d\mod_cache\surf_without_hm_red\`).
 
 ## Supported field moves
 
@@ -164,3 +163,12 @@ from the Pokémon menu.
 HM08 and the Mind Badge are required by default. BADGE ONLY and UNRESTRICTED
 change those requirements, while valid diving locations, underwater routes
 and surfacing restrictions remain the same.
+
+## Reporting a problem
+
+Please open an issue at
+[github.com/rogazrok/modern-field-moves/issues](https://github.com/rogazrok/modern-field-moves/issues)
+and attach `guard.log` if it exists. The mod writes it to
+`mod_cache/surf_without_hm_red/guard.log` inside the game's data folder
+(on Windows: `%APPDATA%\pokemon-love2d\mod_cache\surf_without_hm_red\guard.log`).
+It lists the mod, game and gen1recomp versions and the error the mod ran into.

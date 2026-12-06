@@ -1,6 +1,8 @@
 -- Native Gen3 adapter for FRLG and RSE. Game3 still executes the native
 -- world effects after the mod's field-move and map decisions.
-return function(mod, policy)
+return function(mod, policy, guard)
+  local probe = guard and guard.probe or function(fn) return fn end
+  local guarded = guard and guard.fn or function(fn) return fn end
   local GameVersion = require("src.core.GameVersion")
   local version = GameVersion.get()
   local rse = version == "emerald" or version == "ruby" or version == "sapphire"
@@ -54,12 +56,38 @@ return function(mod, policy)
   -- Keep the native slot and our replacement together. A later mod's wrapper
   -- must not be overwritten when this generation is retired.
   local function installDirect(owner, key, wrapped)
-    originals[#originals + 1] = { owner, key, owner[key], wrapped = wrapped }
+    local native = owner[key]
+    -- A failing replacement turns the mod off and falls back to native.
+    if guard then wrapped = guard.slot(native, wrapped, tostring(key)) end
+    originals[#originals + 1] = { owner, key, native, wrapped = wrapped }
     owner[key] = wrapped
+  end
+  local function restoreSlots()
+    generation.active = false
+    for i = #originals, 1, -1 do
+      local entry = originals[i]
+      -- Never overwrite a later owner's replacement.
+      if entry[1][entry[2]] == entry.wrapped then
+        entry[1][entry[2]] = entry[3]
+      end
+    end
+    state.directInstalled, state.mapInputInstalled = nil, nil
   end
   local function currentPolicy() return state.policy end
   local hookRemovers = {}
   local rseAdapter
+  local teardown, retired
+  -- The guard may retire this generation before startup finished, when the
+  -- full teardown below does not exist yet.
+  if guard then guard.onTeardown(function()
+    if teardown then return teardown() end
+    if retired then return end
+    retired = true
+    for _, remove in ipairs(hookRemovers) do
+      if type(remove) == "function" then remove() end
+    end
+    restoreSlots()
+  end) end
 
   local CAPABILITIES = {
     CUT = { hm = 1, method = "tryCutOW" },
@@ -344,7 +372,7 @@ return function(mod, policy)
     if not (aPress or bPress) then return end
     if not Message.isWaiting() then Message.advance(); return end
     if bPress then closeFlyPrompt(context); return end
-    Choice.yesNo(function(yes)
+    Choice.yesNo(guarded(function(yes)
       if not yes then closeFlyPrompt(context); return end
       local selected = context.promptSelection
       closeFlyPrompt(context)
@@ -357,7 +385,11 @@ return function(mod, policy)
       -- The native close animation runs only after YES. NO keeps the map,
       -- region page and cursor exactly where they were.
       RegionMap.handleInput(cancelInput())
-    end)
+    end, nil, "FLY prompt"))
+  end
+  -- The engine's UI stack calls this layer every frame.
+  for _, method in ipairs({ "update", "draw", "handleInput" }) do
+    flyPromptLayer[method] = guarded(flyPromptLayer[method], nil, "FLY prompt")
   end
   local function showFlyPrompt(context, section, name, region)
     context.promptSelection = { section = section, region = region }
@@ -376,7 +408,7 @@ return function(mod, policy)
     RegionMap.show({
       session = s,
       mode = "normal",
-      onClose = function()
+      onClose = guarded(function()
         closeFlyPrompt(context)
         state.activeTownMap = nil
         if context.pendingFly then
@@ -386,7 +418,7 @@ return function(mod, policy)
         elseif context.fromParty then
           returnToPartyFlyMenu(true)
         end
-      end,
+      end, nil, "TOWN MAP"),
     })
     local mapState = RegionMap.state()
     context.originRegion = mapState and mapState.playersRegion
@@ -401,7 +433,7 @@ return function(mod, policy)
   -- Map input and field execution have separate ownership slots; teardown
   -- restores both before a fresh generation installs its closures.
   if not rse and not state.mapInputInstalled then
-    local nativeHandleMapInput = RegionMap.handleInput
+    local nativeHandleMapInput = probe(RegionMap.handleInput)
     local function guideInput(input, activateGuide, suppressGuide)
       if not (activateGuide or suppressGuide) then return input end
       return {
@@ -480,7 +512,7 @@ return function(mod, policy)
   if not state.directInstalled then
     -- Only marked field-move prompts take this path. Every other message,
     -- including story scripts, is delegated to the exact prior function.
-    local originalShow = Message.show
+    local originalShow = probe(Message.show)
     installDirect(Message, "show", function(text, ...)
       if not generation.active then return originalShow(text, ...) end
       local payload = type(text) == "table" and state.prompts[text]
@@ -493,14 +525,14 @@ return function(mod, policy)
 
     for _, move in ipairs({ "CUT", "ROCK_SMASH", "STRENGTH", "SURF", "WATERFALL" }) do
       local name = CAPABILITIES[move].method
-      local original = FieldMoves[name]
+      local original = probe(FieldMoves[name])
       installDirect(FieldMoves, name, wrapContextual(original, move))
     end
 
     -- GENERIC and KNOWN MOVE fallback skip the Pokémon splash. A genuine
     -- KNOWN MOVE user retains it. The callback always starts the world effect.
     local ShowMon = require("src.core.game3.field_move_show_mon")
-    local nativeShowMonStart = ShowMon.start
+    local nativeShowMonStart = probe(ShowMon.start)
     installDirect(ShowMon, "start", function(mon, opts, onDone)
       if not generation.active then return nativeShowMonStart(mon, opts, onDone) end
       local skipFly = state.skipFlyIntroMon and state.skipFlyIntroMon == mon
@@ -516,7 +548,7 @@ return function(mod, policy)
     -- The party-menu Fly map can still be used without a Town Map. Its
     -- destination callback calls Field.flyTo directly, so arm the same
     -- one-use intro bypass at the actual flight, not while browsing.
-    local nativeFlyTo = Field.flyTo
+    local nativeFlyTo = probe(Field.flyTo)
     installDirect(Field, "flyTo", function(section, mon, ...)
       if not generation.active then return nativeFlyTo(section, mon, ...) end
       local previousLock = Field.locked
@@ -554,7 +586,7 @@ return function(mod, policy)
       return unpack(result, 2, result.n)
     end)
 
-    local nativeExecute = Field.executeFieldMove
+    local nativeExecute = probe(Field.executeFieldMove)
     installDirect(Field, "executeFieldMove", function(payload, ...)
       if not generation.active then return nativeExecute(payload, ...) end
       -- New direct field action invalidates any abandoned Fly intro token.
@@ -601,7 +633,7 @@ return function(mod, policy)
 
     -- The party menu already identifies a Pokémon by its highlighted row.
     -- Honor that explicit choice; FIELD MOVE USER controls contextual moves.
-    local nativeFromMenu = FieldMoves.fromMenu
+    local nativeFromMenu = probe(FieldMoves.fromMenu)
     installDirect(FieldMoves, "fromMenu", function(moveId, ctx)
       if not generation.active then return nativeFromMenu(moveId, ctx) end
       local move = FieldMoves.MOVE_NAME_BY_ID[FieldMoves.normalizeMoveId(moveId)]
@@ -672,10 +704,10 @@ return function(mod, policy)
         if row.id == "save" then
           table.insert(out, index, {
             id = "mfm_town_map", label = "TOWN MAP",
-            onSelect = function()
+            onSelect = guarded(function()
               StartMenu.close()
               openTownMap(session())
-            end,
+            end, function() pcall(StartMenu.close) end, "TOWN MAP"),
           })
           break
         end
@@ -686,10 +718,10 @@ return function(mod, policy)
       if row.id == "save" then
         table.insert(out, index, {
           id = "mfm_light", label = "LIGHT",
-          onSelect = function()
+          onSelect = guarded(function()
             StartMenu.close()
             useLight(session(), false)
-          end,
+          end, function() pcall(StartMenu.close) end, "LIGHT"),
         })
         break
       end
@@ -726,7 +758,7 @@ return function(mod, policy)
 
   -- APPLY & RESTART and title exit call Game3:reset. Restore exact native
   -- function slots before the next loader decides whether this mod is enabled.
-  local nativeReset, nativeReturnToTitle = Game3.reset, Game3.returnToTitle
+  local nativeReset, nativeReturnToTitle = probe(Game3.reset), probe(Game3.returnToTitle)
   local function clearTransient()
     if rseAdapter then rseAdapter.clear() end
     if state.flyPromptContext then closeFlyPrompt(state.flyPromptContext) end
@@ -736,7 +768,10 @@ return function(mod, policy)
     state.showFieldMoveIntro = nil
     state.prompts = setmetatable({}, { __mode = "k" })
   end
-  local function teardown()
+  teardown = function()
+    -- Game3.reset and the guard can both retire this generation; only once.
+    if retired then return end
+    retired = true
     generation.active = false
     clearTransient()
     if RomText.overrides[SELECT_GUIDE_TEXT] == guideText then
@@ -746,14 +781,7 @@ return function(mod, policy)
     for _, remove in ipairs(hookRemovers) do
       if type(remove) == "function" then remove() end
     end
-    for i = #originals, 1, -1 do
-      local entry = originals[i]
-      -- Never overwrite a later owner's replacement.
-      if entry[1][entry[2]] == entry.wrapped then
-        entry[1][entry[2]] = entry[3]
-      end
-    end
-    state.directInstalled, state.mapInputInstalled = nil, nil
+    restoreSlots()
     state.teardown = nil
   end
   installDirect(Game3, "reset", function(self, ...)
@@ -772,7 +800,7 @@ return function(mod, policy)
     local initRse = assert(compile(assert(mod:read("gen3_rse.lua")),
       "@" .. mod.path .. "/gen3_rse.lua"))()
     rseAdapter = initRse({ mod = mod, state = state, generation = generation,
-      install = installDirect, hooks = hookRemovers, policy = currentPolicy,
+      install = installDirect, probe = probe, guarded = guarded, hooks = hookRemovers, policy = currentPolicy,
       actor = actor, unlocked = unlocked, copy = copy,
       generic = function(move, mon) return not presentsKnownMove(move, mon) end,
       intro = presentsKnownMove, nativeCanFly = nativeCanFly, prompt = showFlyPrompt })

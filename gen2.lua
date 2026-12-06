@@ -1,6 +1,7 @@
 -- Shared Gold/Silver/Crystal adapter. Native A-button interactions already
 -- implement Cut, Surf, Strength, Whirlpool and Waterfall with their prompts.
-return function(mod, policy, townMap, installLighting, scope, edition)
+return function(mod, policy, townMap, installLighting, scope, edition, guard)
+  local guarded = guard and guard.fn or function(fn) return fn end
   local FieldMoves = require("src.world.gen2.FieldMoves")
   local StartMenu = require("src.ui.gen2.StartMenu")
   local items = {
@@ -204,7 +205,7 @@ return function(mod, policy, townMap, installLighting, scope, edition)
           -- Crystal allows seven label tiles and ten per description line.
           label = move,
           desc = move == "LIGHT" and { "Light the", "cave." } or { "Use FLASH", "here." },
-          onSelect = function() useFromStart(game, move) end,
+          onSelect = guarded(function() useFromStart(game, move) end, nil, move),
         })
       end
     end

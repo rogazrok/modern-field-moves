@@ -25,13 +25,14 @@ return function(api)
   local function wrap(owner, key, build)
     local native = owner[key]
     assert(type(native) == "function", "RSE seam missing: " .. key)
-    local fn = build(native)
+    local fn = build(api.probe and api.probe(native) or native)
     api.install(owner, key, function(...)
       if not generation.active then return native(...) end
       return fn(...)
     end)
   end
   local function session() return Runtime.getSession() end
+  local guarded = api.guarded or function(fn) return fn end
   local function flag(name, s)
     return Flags.getFlag(Space.store or { flags = s and s.flags }, nil,
       assert(Constants:flag(name), "unknown RSE flag " .. name))
@@ -190,13 +191,14 @@ return function(api)
       local context = { locks = api.copy(Field._locks), hold = Field._holdInput }
       pendingIntro = { move = "DIVE", mon = mon }
       Task.spawn = function(fn, opts)
-        local task = previous(function(...)
+        local nativeFn = api.probe and api.probe(fn) or fn
+        local task = previous(guarded(function(...)
           if not generation.active then cleanupDive(context, true); return true end
-          local result = api.policy().common.pack(pcall(fn, ...))
+          local result = api.policy().common.pack(pcall(nativeFn, ...))
           if not result[1] then cleanupDive(context, true); error(result[2], 0) end
           if result[2] == true and diveTask == context then diveTask = nil end
           return unpack(result, 2, result.n)
-        end, opts)
+        end, fn, "Dive"), opts)
         context.task = task
         return task
       end
@@ -237,9 +239,10 @@ return function(api)
             if not again or again.section ~= selected.section or again.pos ~= selected.pos then return end
             local previousClose, locks = shell.onClose, api.copy(Field._locks)
             navExit = { shell = shell, close = previousClose }
-            shell.onClose = function(...)
+            local nativeClose = api.probe and api.probe(previousClose) or previousClose
+            shell.onClose = guarded(function(...)
               shell.onClose, navExit = previousClose, nil
-              if previousClose then previousClose(...) end
+              if nativeClose then nativeClose(...) end
               if not generation.active then return end
               local final = flyTarget(s, self.rm)
               if not final or final.section ~= selected.section or final.pos ~= selected.pos then return end
@@ -249,7 +252,10 @@ return function(api)
               if StartMenu.open and StartMenu._session == s then StartMenu.close(true) end
               local ok, err = pcall(Field.flyTo, final.section, final.mon, { dest = final.dest })
               if not ok then Field._locks = locks; error(err, 0) end
-            end
+            end, function(...)
+              shell.onClose, navExit = previousClose, nil
+              if previousClose then return previousClose(...) end
+            end, "PokeNav")
             shell:shutdown()
           end
           api.prompt(context, selected.section, selected.name)

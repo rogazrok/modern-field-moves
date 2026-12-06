@@ -1,5 +1,7 @@
 -- Native regional maps plus a standard YES/NO prompt. No custom destinations.
-return function(mod, installCursor)
+return function(mod, installCursor, guard)
+  local guarded = guard and guard.fn or function(fn) return fn end
+  local probe = guard and guard.probe or function(fn) return fn end
   local maps = {}
 
   local function owns(store, item)
@@ -25,7 +27,7 @@ return function(mod, installCursor)
     if game.stack:top() ~= map then return end
     name = tostring(name):gsub("[\n\v\f]", " ")
     game.stack:push(mod.ui.TextBox.new(game, "FLY to\n" .. name .. "?", nil, {
-      choice = function(yes)
+      choice = guarded(function(yes)
         -- The native TextBox removes both prompt and choice before this call.
         -- NO (including B) leaves the same map and selection on the stack.
         if not yes or game.stack:top() ~= map then return end
@@ -34,7 +36,7 @@ return function(mod, installCursor)
           game.stack:push(map)
           game.stack:push(mod.ui.TextBox.new(game, "Can't FLY there\nright now!"))
         end
-      end,
+      end, nil, "FLY prompt"),
     }))
   end
 
@@ -42,8 +44,9 @@ return function(mod, installCursor)
   -- destination lookup separate; only cursor movement and A/B handling belong
   -- here.
   local function wrapMapUpdate(game, map, selectTravel)
-    local update = map.update
-    map.update = function(self, dt)
+    local nativeMapUpdate = map.update
+    local update = probe(nativeMapUpdate)
+    map.update = guarded(function(self, dt)
       local input = game.input
       if self.freeCursor and not input:wasPressed("b") then
         if self:moveFreeCursor(input) then return end
@@ -52,7 +55,7 @@ return function(mod, installCursor)
         if selectTravel(self) then return end
       end
       return update(self, dt)
-    end
+    end, nativeMapUpdate, "map")
   end
 
   function maps.red(game)
@@ -89,7 +92,7 @@ return function(mod, installCursor)
     local opts = {
       save = game.save, currentLandmark = world:currentLandmarkId(),
       townMap = true,
-      onFly = function(spawn)
+      onFly = guarded(function(spawn)
         if active and not active() then return end
         if not canTravel or not map or game.stack:top() ~= map then return end
         for _, row in ipairs(points) do
@@ -118,7 +121,7 @@ return function(mod, installCursor)
             return
           end
         end
-      end,
+      end, nil, "FLY"),
       onClose = function()
         if map and game.stack:top() == map then game.stack:pop() end
       end,
@@ -131,7 +134,8 @@ return function(mod, installCursor)
     end
     map.travelPoints = canTravel and points or {}
     installCursor(map, 2)
-    local nativeUpdate = map.update
+    local rawUpdate = map.update
+    local nativeUpdate = probe(rawUpdate)
     wrapMapUpdate(game, map, function(self)
       local index = self:mapCursorIndex()
       for _, row in ipairs(self.travelPoints) do
@@ -142,10 +146,11 @@ return function(mod, installCursor)
       end
     end)
     if gear then
-      local stopRadio, switchCard, close = map.stopRadio, map.switchCard, map.onClose
+      local rawStop, rawSwitch, rawClose = map.stopRadio, map.switchCard, map.onClose
+      local stopRadio, switchCard, close = probe(rawStop), probe(rawSwitch), probe(rawClose)
       -- Native strip paging can preview/tune radio without passing through its
       -- exit handler. Every device transition must release that radio state.
-      map.stopRadio = function(self)
+      map.stopRadio = guarded(function(self)
         local playing = self.radioMusicPlaying
         stopRadio(self)
         if active() and (playing == "enterMap" or playing == "restartMap") then
@@ -153,20 +158,20 @@ return function(mod, installCursor)
           -- the map header's raw music field is a directly playable song.
           world:playMapMusic()
         end
-      end
-      map.switchCard = function(self, ...)
+      end, rawStop, "Pokegear radio")
+      map.switchCard = guarded(function(self, ...)
         if not active() then return switchCard(self, ...) end
         self:stopRadio()
         local changed = switchCard(self, ...)
         if changed then self.mode = "strip" end
         return changed
-      end
-      map.onClose = function(...)
+      end, rawSwitch, "Pokegear")
+      map.onClose = guarded(function(...)
         if active() then map:stopRadio() end
         if close then return close(...) end
-      end
+      end, rawClose, "Pokegear")
       local mapUpdate = map.update
-      map.update = function(self, dt)
+      map.update = guarded(function(self, dt)
         if not active() then return nativeUpdate(self, dt) end
         local input = game.input
         if not input then return nativeUpdate(self, dt) end
@@ -197,7 +202,7 @@ return function(mod, installCursor)
           return nativeUpdate(self, dt)
         end
         return mapUpdate(self, dt)
-      end
+      end, rawUpdate, "Pokegear map")
     end
     return true
   end

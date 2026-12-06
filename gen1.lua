@@ -1,4 +1,5 @@
-return function(mod, policy, townMap, installLighting, scope)
+return function(mod, policy, townMap, installLighting, scope, _, guard)
+  local guarded = guard and guard.fn or function(fn) return fn end
   assert(mod.world and type(mod.world.useFieldAction) == "function"
       and type(mod.world.availableFieldActions) == "function"
       and type(mod.world.flyTo) == "function",
@@ -93,11 +94,11 @@ return function(mod, policy, townMap, installLighting, scope)
       return runConfirmed(perform)
     end
     activeGame.stack:push(mod.ui.TextBox.new(activeGame, text, nil, {
-      choice = function(yes)
+      choice = guarded(function(yes)
         -- TextBox closes before the API rechecks the action or the native
         -- party-menu action continues.
         if yes then runConfirmed(perform) end
-      end,
+      end, nil, "CONFIRM PROMPT"),
     }))
     return true
   end
@@ -176,13 +177,13 @@ return function(mod, policy, townMap, installLighting, scope)
       mod.ui.insertBefore(out, "SAVE", {
         label = "TOWN MAP",
         -- Menu closes itself before onSelect, so the world API is not busy.
-        onSelect = function() townMap.red(game) end,
+        onSelect = guarded(function() townMap.red(game) end, nil, "TOWN MAP"),
       })
     end
     if light.visible(game) then
       mod.ui.insertBefore(out, "SAVE", {
         label = "LIGHT",
-        onSelect = function() light.manual(game) end,
+        onSelect = guarded(function() light.manual(game) end, nil, "LIGHT"),
       })
     end
     return out
