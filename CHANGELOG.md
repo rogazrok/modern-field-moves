@@ -2,13 +2,18 @@
 
 ## 1.3.2
 
-- If a future gen1recomp update breaks the mod in a way that would crash the
-  game, the mod now turns itself off instead. The game keeps its original
-  field moves, your save is not affected, and an in-game notice explains what
-  happened and where to report it. Press A to close it.
-- Problems are written to `guard.log` so you can attach it to a report. It is
-  in `mod_cache/surf_without_hm_red/` inside the game's data folder
-  (on Windows: `%APPDATA%\pokemon-love2d\mod_cache\surf_without_hm_red\`).
+- If a future gen1recomp update breaks the mod in a way that would otherwise
+  crash the game, the mod now turns itself off instead. Your save is not
+  affected, and an in-game notice explains what happened and where to report
+  it. Press A to close it.
+- While the mod is off, field moves work as in the original game: HMs and
+  badges are required again until an updated version of the mod is installed.
+- Problems are written to `guard.log`. Please attach it when you report an
+  issue. To find it on Windows, press **Win+R**, paste the path below and
+  press Enter. If the folder does not exist, the mod has not recorded any
+  problems.
+
+      %APPDATA%\pokemon-love2d\mod_cache\surf_without_hm_red
 
 ## 1.3.1
 
